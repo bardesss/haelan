@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '../../../i18n/index.js'
 import type { WorkoutDetail } from '@haelan/core/workout-summary'
@@ -8,8 +8,9 @@ import { workoutTitle } from '../../../data/exerciseTypeLabel.js'
 import { syncButtonState, syncRefusal, useRunSync, useStatusSnapshot } from '../../../data/useStatusPanel.js'
 import type { WorkoutSessionDetail } from '../../../data/useSessions.js'
 import { useRemoveOverride, useStrengthMarks, useWriteOverride } from '../../../data/useAnnotations.js'
+import type { StoredOverride } from '../../../data/useAnnotations.js'
 import { countsAsWorkout, exerciseCategory } from '@haelan/core/exercise-category'
-import { sessionTarget } from '@haelan/core/target-key'
+import { parseSessionTarget, sessionTarget } from '@haelan/core/target-key'
 import { WorkoutMerge } from './WorkoutMerge.js'
 import { gpsSentenceKey, wordsFor } from './workoutText.js'
 
@@ -46,8 +47,13 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
   const { t, i18n } = useTranslation()
   const { namesOf } = useSourceNames()
   const marks = useStrengthMarks([session.id, ...(session.alternateIds ?? [])])
-  const isMarked = marks !== undefined && marks.length > 0
+  const answer = marks?.[0]?.action
   const countsBySets = session.strengthBySets === true
+  const countsByItself = countsBySets || (countsAsWorkout(exerciseType) && exerciseCategory(exerciseType) === 'strength')
+  const isStrength = answer === undefined ? countsByItself : answer === 'confirm'
+  // An excluded workout counts nowhere, so there is nothing to say or to choose until it is back.
+  const offersStrength = marks !== undefined && !session.excluded
+    && (answer !== undefined || isStrength || canBeStrength(exerciseType, session.hasWorkSets === true))
   const canMerge = session.mergeId !== undefined && !session.excluded && countsAsWorkout(exerciseType)
   // The other sources, filtered on the primary's id rather than sliced off the front, so a
   // response that lists the primary anywhere still reads right (the old header's own rule).
@@ -72,7 +78,8 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
     ...(pending ? [<PendingSync key="pending" />] : []),
     ...(name === null ? [] : [t('activity.workout.page.about.named', { name })]),
     ...(session.excluded ? [t('activity.workout.page.about.excluded')] : []),
-    ...(isMarked ? [t('activity.workout.page.about.strength.marked')]
+    ...(session.excluded ? []
+      : answer !== undefined ? [t(`activity.workout.page.about.strength.${isStrength ? 'marked' : 'unmarked'}`)]
       : countsBySets ? [t('activity.workout.page.about.strength.bySets')] : []),
     t(`activity.workout.page.about.${canMerge ? 'actionMerge' : 'action'}`),
   ]
@@ -98,8 +105,9 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
           {gpsKey !== null && <p className="workout-gps basis">{t(gpsKey, wordsFor(exerciseType))}</p>}
           <div className="workout-actions">
             <button type="button" className="button" onClick={onAnnotate}>{t('common.annotate')}</button>
-            {/* A mark would not change a workout that its sets count already, and nor would taking one away. */}
-            {marks !== undefined && !countsBySets && (isMarked || canBeStrength(exerciseType, session.hasWorkSets === true)) && <StrengthMark sessionId={session.id} marks={marks} />}
+            {offersStrength && (
+              <StrengthMark sessionId={session.id} marks={marks} isStrength={isStrength} countsByItself={countsByItself} />
+            )}
             {session.mergeId !== undefined && (
               <WorkoutMerge sessionId={session.id} mergeId={session.mergeId} canMerge={canMerge} />
             )}
@@ -112,7 +120,7 @@ export function WorkoutAbout({ session, detail, exerciseType, pending = false, o
 
 /**
  * A workout whose type leaves room for it, or a run, walk, ride or swim with work sets, which do not
- * count it by themselves. One typed as strength counts already.
+ * count it by themselves. One typed as strength counts by itself.
  */
 function canBeStrength(exerciseType: string | null, hasWorkSets: boolean): boolean {
   const category = exerciseCategory(exerciseType)
@@ -120,29 +128,52 @@ function canBeStrength(exerciseType: string | null, hasWorkSets: boolean): boole
 }
 
 /**
- * Marks this workout as strength training for the body age, or takes the mark away. The type it was
- * recorded with stays as it is, on this page and everywhere else.
+ * Says of this workout that it was strength training, or that it was not, for the body age. The type it
+ * was recorded with stays as it is, on this page and everywhere else.
+ *
+ * The button always does what it says. Where the workout would count that way by itself, by its type or
+ * its sets, taking the stored answers away is enough. Otherwise the opposite answer is stored, on the
+ * best ranked copy, whose answer decides. Those of the other copies go first, the lowest ranked before
+ * the rest, so that removing the new one later does not bring an older one back. In that order nothing
+ * changes how the workout counts until the last request, so a failure on the way really did not save.
  */
-function StrengthMark({ sessionId, marks }: { sessionId: string, marks: readonly string[] }): ReactNode {
+function StrengthMark({ sessionId, marks, isStrength, countsByItself }: {
+  sessionId: string
+  /** The answers stored on its copies, the deciding one first. */
+  marks: readonly StoredOverride[]
+  isStrength: boolean
+  countsByItself: boolean
+}): ReactNode {
   const { t } = useTranslation()
   const write = useWriteOverride()
   const remove = useRemoveOverride()
-  const isMarked = marks.length > 0
-  const toggle = () => {
-    if (isMarked) for (const overrideId of marks) remove.mutate({ overrideId })
-    else {
-      write.mutate({
-        scope: 'session_strength', targetKey: sessionTarget(sessionId), action: 'confirm',
-        reason: t('activity.workout.page.about.strength.reason'),
-      })
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const toggle = async () => {
+    const own = marks.find((mark) => parseSessionTarget(mark.targetKey) === sessionId)
+    const onlyRemoves = countsByItself !== isStrength
+    setState('busy')
+    try {
+      for (const mark of [...marks].reverse()) {
+        if (onlyRemoves || mark !== own) await remove.mutateAsync({ overrideId: mark.id })
+      }
+      if (!onlyRemoves) {
+        await write.mutateAsync({
+          scope: 'session_strength', targetKey: sessionTarget(sessionId), action: isStrength ? 'exclude' : 'confirm',
+          reason: t(`activity.workout.page.about.strength.${isStrength ? 'reasonNot' : 'reason'}`),
+          replaces: own?.id ?? null,
+        })
+      }
+      setState('idle')
+    } catch {
+      setState('failed')
     }
   }
   return (
     <>
-      <button type="button" className="button" disabled={write.isPending || remove.isPending} onClick={toggle}>
-        {t(`activity.workout.page.about.strength.${isMarked ? 'unmark' : 'mark'}`)}
+      <button type="button" className="button" disabled={state === 'busy'} onClick={() => { void toggle() }}>
+        {t(`activity.workout.page.about.strength.${isStrength ? 'unmark' : 'mark'}`)}
       </button>
-      {(write.isError || remove.isError) && <p className="form-error" role="alert">{t('activity.workout.page.about.strength.failed')}</p>}
+      {state === 'failed' && <p className="form-error" role="alert">{t('activity.workout.page.about.strength.failed')}</p>}
     </>
   )
 }

@@ -10,8 +10,9 @@ import { ConfigError } from '../errors.ts'
  */
 
 /**
- * `session_strength` names a session as `session` does, and says it was strength training. A scope
- * of its own, so that mark and an exclusion of the same session are stored side by side.
+ * `session_strength` names a session as `session` does, and says it was strength training (`confirm`)
+ * or was not (`exclude`). A scope of its own, so that answer and an exclusion of the same session are
+ * stored side by side.
  */
 export type OverrideScope = 'sample' | 'session' | 'session_strength' | 'day_metric'
 

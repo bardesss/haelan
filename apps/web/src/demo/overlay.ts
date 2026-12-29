@@ -388,6 +388,14 @@ function affectedRangeFor(scope: string, targetKey: string, overlay: Overlay): A
   return null
 }
 
+/** A workout was strength training or it was not, and a new answer replaces the other. OverrideStore.put
+ *  asks the caller to name the one it `replaces`; one visitor alone has nobody to clash with. */
+function dropAnswer(targetKey: string, overlay: Overlay): void {
+  for (const [id, held] of overlay.overrides) {
+    if (held.scope === 'session_strength' && parseSessionTarget(held.targetKey) === parseSessionTarget(targetKey)) overlay.overrides.delete(id)
+  }
+}
+
 /** As OverrideStore.put does: a day of nutrition holds one override, and a new one replaces it. */
 function dropReplaced(targetKey: string, overlay: Overlay): void {
   const target = parseDayMetricTarget(targetKey)
@@ -416,6 +424,7 @@ function addOverride(payload: unknown, overlay: Overlay): { id: string, affected
   const affected = affectedRangeFor(body.scope, body.targetKey, overlay)
   if (body.action === 'confirm') refuseConfirm(body)
   if (body.scope === 'day_metric') dropReplaced(body.targetKey, overlay)
+  if (body.scope === 'session_strength') dropAnswer(body.targetKey, overlay)
   const id = crypto.randomUUID()
   overlay.overrides.set(id, {
     id, scope: body.scope, targetKey: body.targetKey, action: body.action, reason: body.reason,

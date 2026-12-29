@@ -44,7 +44,7 @@ export interface BodyAgeRead extends BodyAgeHistory {
   method: BodyAgeMethod
   /**
    * Kept workouts in the current window recorded under a general type (isGeneralWorkout), that nobody
-   * marked as strength and that no sets count: any may be a gym session the strength factor cannot see.
+   * marked as strength or as not and that no sets count: any may be a gym session the strength factor cannot see.
    */
   generalWorkouts: number
 }
@@ -102,13 +102,15 @@ export function readBodyAgeInput(db: DbOrTx, personId: string, input: { today: s
 
   // An excluded workout did not happen as far as any figure here is concerned.
   const kept = q.sessions({ kind: 'exercise', from, to: input.today }).filter((s) => !s.excluded)
-  const marked = markedStrengthIds(db, personId)
-  // A mark names one recording, which may be any copy of the merged workout.
-  const isNamedStrength = (s: WorkoutSession) => categoryOf(s) === 'strength' || [s.id, ...s.alternateIds].some((id) => marked.has(id))
-  const bySets = strengthBySets(db, kept.filter((s) => !isNamedStrength(s)))
-  const isStrength = (s: WorkoutSession) => isNamedStrength(s) || bySets.has(s.id)
+  const answers = strengthAnswers(db, personId)
+  // An answer names one recording, which may be any copy of the merged workout. Copies can carry two
+  // when they were answered before they were merged: the best ranked one that has any decides, as it
+  // does for the sets.
+  const answerOf = (s: WorkoutSession) => [s.id, ...s.alternateIds].map((id) => answers.get(id)).find((answer) => answer !== undefined)
+  const bySets = strengthBySets(db, kept)
+  const isStrength = (s: WorkoutSession) => answerOf(s) ?? (categoryOf(s) === 'strength' || bySets.has(s.id))
   const strengthSessionDates = kept.filter(isStrength).map((s) => s.localDate)
-  const generalWorkoutDates = kept.filter((s) => !isStrength(s) && isGeneralWorkout(exerciseTypeOf(s))).map((s) => s.localDate)
+  const generalWorkoutDates = kept.filter((s) => !isStrength(s) && answerOf(s) === undefined && isGeneralWorkout(exerciseTypeOf(s))).map((s) => s.localDate)
 
   return {
     from,
@@ -134,9 +136,9 @@ export function readBodyAge(db: DbOrTx, personId: string, input: { today: string
   return { ...history, method: BODY_AGE_METHOD, generalWorkouts }
 }
 
-/** The sessions this person marked as strength training, whatever type they were recorded with. */
-function markedStrengthIds(db: DbOrTx, personId: string): Set<string> {
-  return new Set(db.select({ targetKey: overrides.targetKey }).from(overrides)
+/** By session id, whether this person said it was strength training, whatever its type and sets say. */
+function strengthAnswers(db: DbOrTx, personId: string): Map<string, boolean> {
+  return new Map(db.select({ targetKey: overrides.targetKey, action: overrides.action }).from(overrides)
     .where(and(eq(overrides.personId, personId), eq(overrides.scope, 'session_strength'))).all()
-    .map((row) => parseSessionTarget(row.targetKey)))
+    .map((row) => [parseSessionTarget(row.targetKey), row.action === 'confirm']))
 }

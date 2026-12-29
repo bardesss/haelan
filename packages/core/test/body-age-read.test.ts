@@ -212,6 +212,29 @@ describe('readBodyAge', () => {
       expect(readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts).toBe(2)
     })
 
+    const deny = (sessionId: string, nowMs = 1) => overrides().put({
+      personId: 'p1', scope: 'session_strength', targetKey: sessionTarget(sessionId), action: 'exclude', reason: 'r', nowMs,
+    })
+
+    it.each(['WORKOUT', 'HIIT', 'STRENGTH_TRAINING'])('leaves out a workout with sets recorded as %s once somebody said it is not strength, until that is undone', (type) => {
+      seedEverything()
+      seedWorkout(day, type)
+      seedSets(`${type}-${day}`, null)
+      expect(strengthDates()).toEqual([day])
+      const id = deny(`${type}-${day}`)
+      expect(strengthDates()).toEqual([])
+      overrides().remove({ personId: 'p1', id, nowMs: 2 })
+      expect(strengthDates()).toEqual([day])
+    })
+
+    it('does not ask about a general workout that somebody said is not strength', () => {
+      seedEverything()
+      seedWorkout(day, 'WORKOUT')
+      expect(readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts).toBe(1)
+      deny(`WORKOUT-${day}`)
+      expect(readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts).toBe(0)
+    })
+
     it.each([null, 'WORKOUT', 'CARDIO_WORKOUT', 'HIIT', 'YOGA'])('counts a workout with a work set, recorded as %s', (type) => {
       seedEverything()
       seedWorkout(day, type)
@@ -270,6 +293,18 @@ describe('readBodyAge', () => {
         expect(strengthDates()).toEqual([])
         const id = write('session_strength', walk!.id)
         expect(strengthDates()).toEqual([date])
+        overrides().remove({ personId: 'p1', id, nowMs: 2 })
+        expect(strengthDates()).toEqual([])
+      })
+
+      it('takes the answer given on any copy, and of two answers the one on the best ranked copy', () => {
+        const [workout] = q().sessions({ kind: 'exercise', from: day, to: day })
+        const [other] = workout!.alternateIds
+        seedSets(workout!.id, null)
+        deny(other!)
+        expect(strengthDates()).toEqual([])
+        const id = write('session_strength', workout!.id)
+        expect(strengthDates()).toEqual([day])
         overrides().remove({ personId: 'p1', id, nowMs: 2 })
         expect(strengthDates()).toEqual([])
       })

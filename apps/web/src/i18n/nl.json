@@ -1283,10 +1283,12 @@
           },
           "strength": {
             "marked": "telt als krachttraining",
+            "unmarked": "telt niet als krachttraining",
             "bySets": "telt als krachttraining door de sets",
             "mark": "Tel als krachttraining",
-            "unmark": "Niet meer als krachttraining tellen",
+            "unmark": "Tel niet als krachttraining",
             "reason": "Gemarkeerd als krachttraining",
+            "reasonNot": "Gemarkeerd als geen krachttraining",
             "failed": "Dat is niet opgeslagen. Probeer het opnieuw."
           },
           "pending": "de cijfers van je horloge komen met de volgende synchronisatie",
@@ -2479,7 +2481,8 @@
         "exclude": "Uitsluiten",
         "correct": "Corrigeren",
         "confirm": "Als compleet gemarkeerd",
-        "strength": "Telt als krachttraining"
+        "strength": "Telt als krachttraining",
+        "notStrength": "Telt niet als krachttraining"
       },
       "correctedTo": "Corrigeren naar {{value}}",
       "remove": "Verwijderen",

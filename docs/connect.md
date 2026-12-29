@@ -214,7 +214,7 @@ Send a type when you know it. Without one, a workout that no other source record
 title. `SAUNA`, `DRIVING` and a few others are not workouts to haelan: they are listed but not counted.
 
 A workout with at least one set that is not a warm-up counts as strength training in the body age, unless
-its type is an endurance sport such as `RUNNING`.
+its type is an endurance sport such as `RUNNING`. The person can decide otherwise on its page.
 
 ## Correcting, repeating and deleting
 

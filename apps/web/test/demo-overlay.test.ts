@@ -1091,4 +1091,15 @@ describe('a workout marked as strength training in the demo', () => {
     post('session_strength')
     expect([...overlay.overrides.values()].map((row) => row.scope)).toEqual(['session_strength'])
   })
+
+  it('gives way to the opposite answer', () => {
+    const overlay = createOverlay()
+    const post = (action: string, session = 'w1') => writeThrough('POST', `/api/v1/p/${PERSON}/overrides`, {
+      scope: 'session_strength', targetKey: JSON.stringify({ session }), action, reason: 'r',
+    }, overlay)
+    post('confirm')
+    post('confirm', 'w2')
+    post('exclude')
+    expect([...overlay.overrides.values()].map((row) => [row.targetKey, row.action])).toEqual([['{"session":"w2"}', 'confirm'], ['{"session":"w1"}', 'exclude']])
+  })
 })
