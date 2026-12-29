@@ -71,6 +71,9 @@ steps, distance, energy, average heart rate, the heart rate zones, and a pace or
 elapsed time, since the phone's copy carries no pauses. Each filled figure says so. Google's figures
 take over as soon as its copy arrives, and a filled distance never sets a record.
 
+When an app such as openGym sent the sets of a workout, the page of that workout lists its exercises:
+how many sets, and the best one. Warm-ups are not counted. **All figures** opens the website for the rest.
+
 ## Workout routes
 
 Google's API can say that a route was recorded, but returns none of its points. Only the phone sends
