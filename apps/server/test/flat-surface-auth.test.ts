@@ -39,6 +39,8 @@ type FlatRoute =
    * it gets fastify's own 404, which is the mitigation rather than an accident.
    */
   | { route: string, auth: 'mcp_token', why: string }
+  /** requireConnectorToken: the token of a connected app, and like the MCP token neither of the others. */
+  | { route: string, auth: 'connector_token', why: string }
 
 // `${METHOD} ${url}` in the exact form fastify registers, params included, matching what
 // registeredRoutes observes. Grouped by family, not by auth level, so a family's entries stay
@@ -229,6 +231,22 @@ const FLAT_ROUTES: readonly FlatRoute[] = [
     route: 'POST /mcp',
     auth: 'mcp_token',
     why: 'the agent surface: its own credential, checked at onRequest, and invisible until this instance has minted one',
+  },
+
+  {
+    route: 'POST /api/connect/v1/workouts',
+    auth: 'connector_token',
+    why: 'a connected app sends its workouts for the person of its token, which never opens anything else',
+  },
+  {
+    route: 'DELETE /api/connect/v1/workouts/:id',
+    auth: 'connector_token',
+    why: 'the same app takes back one of its own workouts',
+  },
+  {
+    route: 'GET /api/connect/v1/me',
+    auth: 'connector_token',
+    why: 'it tells an app what its own token is called, may do and when it ends',
   },
 
   {
@@ -429,6 +447,13 @@ describe('the flat surface outside /api/v1 is guarded', () => {
         // is compared, byte for byte, against a genuinely unregistered path.
         if (response.statusCode !== 404) {
           wrong.push(`${entry.route} is declared mcp_token but answered an anonymous caller ${response.statusCode} ${response.body}`)
+        }
+        continue
+      }
+      if (entry.auth === 'connector_token') {
+        // Its own code and not no_session, which would mean that the route asks for a session.
+        if (response.statusCode !== 401 || !isEnvelope(errorOf(response), 'unauthorized', 'no_connector_token')) {
+          wrong.push(`${entry.route} is declared connector_token but answered an anonymous caller ${response.statusCode} ${response.body}`)
         }
         continue
       }
