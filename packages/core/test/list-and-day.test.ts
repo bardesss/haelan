@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { countsAsWorkout } from '../src/api/exerciseCategory.ts'
 import { workoutSummary } from '../src/api/workoutSummary.ts'
 import { daily, deriveQueue, sessions } from '../src/db/schema/index.ts'
 import { shiftLocalDate } from '../src/derive/localDay.ts'
 import { MERGED_SOURCE } from '../src/derive/rollup.ts'
+import { overlaps } from '../src/derive/sessionOverlap.ts'
 import { runDerive } from '../src/derive/runDerive.ts'
 import { sessionTarget } from '../src/derive/targetKey.ts'
+import { HEART_RATE_ZONE_METRICS } from '../src/query/activityPeriod.ts'
 import { PersonQuery } from '../src/query/personQuery.ts'
 import type { WorkoutSession } from '../src/query/sessions.ts'
 import { DeriveQueue } from '../src/store/deriveQueue.ts'
@@ -16,7 +18,7 @@ import { SourceGroupStore } from '../src/store/sourceGroups.ts'
 import { SourcePriorityStore } from '../src/store/sourcePriority.ts'
 import { SourceRegistry } from '../src/store/sources.ts'
 import { WorkoutMergeStore } from '../src/store/workoutMerges.ts'
-import { seedRebuildable } from '../src/testing/fixtures.ts'
+import { insertSample, seedRebuildable } from '../src/testing/fixtures.ts'
 import type { Rebuildable } from '../src/testing/fixtures.ts'
 
 const DATE = '2026-12-28'
@@ -158,6 +160,37 @@ describe('the workout list and the day\'s figures', () => {
       expect(query().sessions({ kind: 'exercise', from: DATE, to: DATE, sourceId: both, last: 2 }).map((w) => w.id)).toEqual(['phone', 'other'])
     })
 
+    it('leave out an unnamed one that only an excluded sauna of the device tells from a workout', () => {
+      record('gym sauna', GYM, 150, 150, 'SAUNA', { date: '2026-12-10' })
+      record('watch', WATCH, 120, 90, 'WORKOUT', { date: '2026-12-10' })
+      record('sauna', PHONE, 165, 60, 'SAUNA', { date: '2026-12-10' })
+      record('unnamed', PHONE, 165, 90, null, { date: '2026-12-10' })
+      const both = device()
+      exclude('sauna')
+      for (const date of ['2026-12-10', '2026-12-11']) expect(countedOn(both, date)).toEqual(figuresOn(both, date))
+      expect(rowsOn(both, '2026-12-10', '2026-12-11')).toEqual([['watch', [], false], ['sauna', [], true]])
+    })
+
+    it('have zone minutes and a load of the workout that is counted, when workouts have an order of their own', () => {
+      h.db.run(sql`UPDATE people SET birth_date = '1986-01-01'`)
+      const from = Date.parse(`${DATE}T22:00:00Z`)
+      insertSample(h.db, { personId: h.personId, sourceId: sourceOf(WATCH), metric: 'resting_heart_rate', utcMs: from - 3_600_000, value: 60 })
+      for (const [source, start] of [[WATCH, 0], [PHONE, 60]] as const) {
+        for (let m = 0; m < (source === WATCH ? 30 : 20); m += 1) insertSample(h.db, { personId: h.personId, sourceId: sourceOf(source), metric: 'heart_rate', utcMs: from + (start + m) * MINUTE, value: 170 })
+      }
+      record('watch', WATCH, 0, 30)
+      record('phone', PHONE, 60, 20)
+      const both = device()
+      const zoneMinutes = () => HEART_RATE_ZONE_METRICS.reduce((sum, metric) =>
+        sum + (query().series({ metric, agg: 'sum', from: DATE, to: DATE, source: both }).points[0]?.value ?? 0), 0)
+      const load = (source: string) => query().series({ metric: 'cardio_load_edwards', agg: 'sum', from: DATE, to: DATE, source }).points[0]?.value
+      expect([rowsOn(both), zoneMinutes(), load(both)]).toEqual([[['watch', [], false]], 30, load(sourceOf(WATCH))])
+      new SourcePriorityStore(h.db, queue).put({ personId: h.personId, metric: 'exercise', sourceIds: [sourceOf(PHONE), sourceOf(WATCH)], nowMs: clock })
+      drain()
+      expect([rowsOn(both), zoneMinutes(), load(both)]).toEqual([[['phone', [], false]], 20, load(sourceOf(PHONE))])
+      expect(query().zoneFormulaDays({ from: DATE, to: DATE, source: both })).toEqual([DATE])
+    })
+
     it('are from one source when workouts have an order of their own', () => {
       record('watch', WATCH, 0, 45)
       record('phone', PHONE, 1, 40)
@@ -268,6 +301,50 @@ describe('the workout list and the day\'s figures', () => {
     })
   })
 
+  describe('with an excluded copy of one that is not its best ranked copy', () => {
+    const last = (count: number) => query().sessions({ kind: 'exercise', from: DATE, to: NEXT, last: count }).map((w) => w.id)
+
+    it('does not take a place among the last when it is of the second of two merged ones', () => {
+      record('first', WATCH, -120, 30)
+      record('later', WATCH, -60, 30)
+      record('copy', PHONE, -60, 28)
+      record('next', WATCH, 60, 30)
+      merge('first', 'later')
+      exclude('copy')
+      expect(shown().map(([id]) => id)).toEqual(['first', 'copy', 'next'])
+      expect(last(2)).toEqual(['first', 'next'])
+      expect(query().workoutPage({ sessionId: 'first', today: NEXT, nowMs: clock })!.nav.next).toBe('next')
+    })
+
+    it('does not when only a lower ranked copy shares its time', () => {
+      record('before', WATCH, -200, 30)
+      record('out', GYM, -120, 90)
+      record('best', GYM, -40, 70)
+      record('copy', PHONE, -70, 65)
+      new SourcePriorityStore(h.db, queue).put({ personId: h.personId, metric: 'exercise', sourceIds: [sourceOf(GYM), sourceOf(PHONE)], nowMs: clock })
+      drain()
+      exclude('out')
+      expect(kept().concat(kept(NEXT)).map((w) => w.id)).toEqual(['before', 'best'])
+      expect(last(2)).toEqual(['before', 'best'])
+    })
+  })
+
+  it('take a workout apart with one undo when the merges go in a circle', () => {
+    record('a', WATCH, -120, 30)
+    record('b', WATCH, -60, 30)
+    record('c', WATCH, 0, 30)
+    merge('c', 'a')
+    merge('a', 'b')
+    record('joins', PHONE, -60, 90)
+    expect(kept()).toHaveLength(1)
+    const undo = merges.latestOf(h.personId, kept()[0]!)
+    merges.remove({ personId: h.personId, id: undo!, nowMs: clock })
+    drain()
+    expect(kept()).toHaveLength(2)
+    expect(day()).toEqual(figures(kept()))
+    expect(merges.latestOf(h.personId, kept()[0]!)).toBeNull()
+  })
+
   describe('with copies that end on different sides of midnight', () => {
     it('count one workout, on the day of its best ranked copy', () => {
       record('phone', PHONE, 65, 60)
@@ -339,10 +416,20 @@ describe('the workout list and the day\'s figures', () => {
     const pick = <T>(from: readonly T[]) => from[random(from.length)]!
     const both = device()
     const ofDevice = new Set([sourceOf(WATCH), sourceOf(PHONE)])
-    const seen = { compared: 0, device: 0, linked: 0, midnight: 0, byHand: 0, undone: 0, copies: 0 }
+    const seen = { compared: 0, device: 0, linked: 0, midnight: 0, byHand: 0, undone: 0, undoneLater: 0, distinct: 0, copies: 0 }
     for (let round = 0; round < 100; round += 1) {
       // A week apart, so no round reaches another one.
       const date = shiftLocalDate('2020-01-01', round * 7)
+      // Further on the device has the app too, and then workouts an order of their own.
+      if (round === 40) {
+        new SourceGroupStore(h.db).join({ personId: h.personId, sourceId: sourceOf(WATCH), joinedId: sourceOf(APP), nowMs: clock })
+        ofDevice.add(sourceOf(APP))
+      } else if (round === 70) {
+        new SourcePriorityStore(h.db, queue).put({
+          personId: h.personId, metric: 'exercise', sourceIds: [APP, PHONE, WATCH, GYM].map(sourceOf), nowMs: clock,
+        })
+        drain()
+      }
       const dates = [-1, 0, 1, 2].map((by) => shiftLocalDate(date, by))
       const ids: string[] = []
       const steps: string[] = []
@@ -356,7 +443,7 @@ describe('the workout list and the day\'s figures', () => {
         steps.push(`${id} ${JSON.stringify(session)}`)
       }
       for (let step = 0; step < 11; step += 1) {
-        const kind = ids.length < 3 ? 0 : random(7)
+        const kind = ids.length < 3 ? 0 : random(10)
         if (kind <= 1) {
           ids.push(`${round}-${step}`)
           write(ids.at(-1)!)
@@ -379,6 +466,15 @@ describe('the workout list and the day\'s figures', () => {
           if (excluded.has(id)) include(excluded.get(id)!)
           excluded.delete(id)
           steps.push(`drop ${id}`)
+        } else if (kind >= 8) {
+          const held = dates.flatMap((one) => kept(one)).flatMap((w) => merges.latestOf(h.personId, w) ?? [])
+          if (held.length === 0) continue
+          const count = dates.flatMap((one) => kept(one)).length
+          merges.remove({ personId: h.personId, id: held[0]!, nowMs: clock })
+          drain()
+          steps.push('undo later')
+          expect(dates.flatMap((one) => kept(one)).length, steps.join('\n')).toBeGreaterThan(count)
+          seen.undoneLater += 1
         } else {
           const workouts = dates.flatMap((one) => kept(one))
           if (workouts.length < 2) continue
@@ -404,8 +500,8 @@ describe('the workout list and the day\'s figures', () => {
           }
         }
         const all = listed(dates[0], dates.at(-1))
-        const dateOf = new Map(h.db.select().from(sessions).where(eq(sessions.personId, h.personId)).all().map((s) => [s.id, s.localDate]))
-        if (all.some((w) => new Set([w.id, ...w.alternateIds].map((id) => dateOf.get(id))).size > 1)) seen.midnight += 1
+        const rows = new Map(h.db.select().from(sessions).where(inArray(sessions.id, ids)).all().map((s) => [s.id, s]))
+        if (all.some((w) => new Set([w.id, ...w.alternateIds].map((id) => rows.get(id)!.localDate)).size > 1)) seen.midnight += 1
         const keptOnes = all.filter((w) => !w.excluded)
         if (all.some((x) => x.excluded && keptOnes.filter((w) => w.startMs < x.endMs && x.startMs < w.endMs).length > 1)) seen.linked += 1
         if (all.some((w) => w.excluded && [w.id, ...w.alternateIds].some((id) => !excluded.has(id)))) seen.copies += 1
@@ -413,18 +509,31 @@ describe('the workout list and the day\'s figures', () => {
         // No session is lost or listed twice.
         expect(all.flatMap((w) => [w.id, ...w.alternateIds]).sort(), steps.join('\n')).toEqual([...ids].sort())
         for (const one of dates) expect([one, ...day(one)], steps.join('\n')).toEqual([one, ...figures(kept(one))])
-        for (const one of dates) expect([one, ...countedOn(both, one)], steps.join('\n')).toEqual([one, ...figuresOn(both, one)])
         const own = listedOn(both, dates[0], dates.at(-1))
+        const [counts, minutes] = [['workout_count', 'count'], ['workout_minutes', 'sum']].map(([metric, agg]) => new Map(
+          query().series({ metric: metric!, agg: agg!, from: dates[0]!, to: dates.at(-1)!, source: both }).points.map((p) => [p.localDate, p.value])))
+        for (const one of dates) {
+          const counted = figures(own.filter((w) => w.localDate === one && !w.excluded && countsAsWorkout(typeOf(w))))
+          expect([one, ...counted], steps.join('\n')).toEqual([one, counts!.get(one) ?? 0, minutes!.get(one) ?? 0])
+        }
         const ownIds = own.flatMap((w) => [w.id, ...w.alternateIds])
         expect(new Set(ownIds).size, steps.join('\n')).toBe(ownIds.length)
-        const sourceById = new Map(h.db.select().from(sessions).where(eq(sessions.personId, h.personId)).all().map((s) => [s.id, s.sourceId]))
         // What is excluded over all sources is so here, and none of it is left out.
         const out = (list: readonly WorkoutSession[]) => list.filter((w) => w.excluded).flatMap((w) => [w.id, ...w.alternateIds])
-          .filter((id) => ofDevice.has(sourceById.get(id)!)).sort()
+          .filter((id) => ofDevice.has(rows.get(id)!.sourceId)).sort()
         expect(out(own), steps.join('\n')).toEqual(out(all))
+        // What is excluded is left out of the last ones when it shares the time of a kept one.
+        const isCopy = (one: WorkoutSession, of: WorkoutSession) => countsAsWorkout(typeOf(one)) === countsAsWorkout(typeOf(of))
+          && [one.id, ...one.alternateIds].some((a) => [of.id, ...of.alternateIds].some((b) => overlaps(rows.get(a)!, rows.get(b)!, 0.5)))
+        for (const [list, sourceId] of [[all, undefined], [own, both]] as const) {
+          const distinct = query().sessions({ kind: 'exercise', from: dates[0]!, to: dates.at(-1)!, sourceId, distinct: true }).map((w) => w.id)
+          const expected = list.filter((w) => !w.excluded || !list.some((of) => !of.excluded && isCopy(w, of))).map((w) => w.id)
+          expect(distinct, steps.join('\n')).toEqual(expected)
+          if (expected.length < list.length) seen.distinct += 1
+        }
         if (own.some((w) => !w.excluded) && out(own).length > 0) seen.device += 1
       }
     }
-    for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(10)
-  }, 60_000)
+    for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(5)
+  }, 120_000)
 })

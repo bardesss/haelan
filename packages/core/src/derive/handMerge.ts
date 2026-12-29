@@ -1,3 +1,4 @@
+import { countsAsWorkout } from '../api/exerciseCategory.ts'
 import { excludedConnectorCopies } from './connectorExclusion.ts'
 import type { SessionLike } from './overrides.ts'
 import type { Priority } from './priority.ts'
@@ -150,6 +151,7 @@ export function deviceGroups<T extends RecordedSession & { localDate: string }>(
   const holding = new Map(out.flatMap((group) => group.members.map(({ id }) => [id, group] as const)))
 
   const others: WorkoutGroup[] = []
+  const isNamedOther = ({ id }: { id: string }) => !countsAsWorkout(byId.get(id)!.exerciseType)
   const otherIds = new Set(splitWorkouts(sessions, rule.overlapRatio).others.map(({ id }) => id))
   for (const group of regrouped(sessions, { ...rule, pairs: pairsAmong(groups, (id) => byId.has(id)) })) {
     if (byId.get(group.members[0]!.id)!.excluded) {
@@ -158,8 +160,9 @@ export function deviceGroups<T extends RecordedSession & { localDate: string }>(
     }
     const rest = group.members.filter(({ id }) => !holding.has(id))
     if (otherIds.has(group.members[0]!.id)) {
-      // Without an unnamed copy of it, which its source counts when it has no sauna to tell it by.
-      if (rest.length > 0) others.push({ ...group, members: rest })
+      // Without an unnamed copy of it, which its source counts when it has no sauna to tell it by. Alone, such
+      // a copy reads as a workout, and one no source of the day counts is left out like any other.
+      if (rest.some(isNamedOther)) others.push({ ...group, members: rest })
       continue
     }
     const within = [...new Set(group.members.flatMap(({ id }) => holding.get(id) ?? []))]
@@ -221,6 +224,30 @@ function joined(groups: WorkoutGroup[], { priority, pairs = [] }: GroupRule): Wo
     for (const member of from.members) groupOf.set(member.id, into)
   }
   return [...new Set(groupOf.values())]
+}
+
+/**
+ * The merges to take away to undo one of those that hold a workout together, that one first. Mostly it is
+ * the only one. Merges can go in a circle, when a later copy joins two of the merged workouts by time, and
+ * then the newest others go too, as few as it takes to have the two workouts apart.
+ */
+export function undoneWith(sessions: readonly RecordedSession[], rule: GroupRule, id: string): string[] {
+  const held = workoutGroups(sessions, rule).flatMap(({ heldBy }) => heldBy)
+  const undone = held.find((pair) => pair.id === id)
+  if (undone === undefined) return [id]
+  const holds = (pairs: readonly HandPair[]) => workoutGroups(sessions, { ...rule, pairs }).some(({ members }) =>
+    [undone.a, undone.b].every((end) => members.some((member) => member.id === end)))
+  let left = (rule.pairs ?? []).filter((pair) => pair.id !== id)
+  if (!holds(left)) return [id]
+  const inQuestion = new Set(held.map((pair) => pair.id))
+  const gone = [id]
+  const others = left.filter((pair) => inQuestion.has(pair.id))
+  left = left.filter((pair) => !inQuestion.has(pair.id))
+  for (const pair of others) {
+    if (holds([...left, pair])) gone.push(pair.id!)
+    else left.push(pair)
+  }
+  return gone
 }
 
 /**

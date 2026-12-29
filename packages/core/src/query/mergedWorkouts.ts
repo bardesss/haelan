@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import type { DbOrTx } from '../db/open.ts'
 import { overrides } from '../db/schema/index.ts'
-import { deviceGroups, excludedFollowers, handGroups, pairsAmong, workoutGroups } from '../derive/handMerge.ts'
+import { deviceGroups, excludedFollowers, handGroups, pairsAmong, undoneWith, workoutGroups } from '../derive/handMerge.ts'
 import type { GroupRule, WorkoutGroup } from '../derive/handMerge.ts'
 import { countsAsWorkout, namesNoActivity } from '../api/exerciseCategory.ts'
 import { shiftLocalDateClamped } from '../derive/localDay.ts'
@@ -82,10 +82,36 @@ export interface MergeRule extends GroupRule {
  * untouched; workoutGroups never groups across kinds, and this never sees a sleep row from its
  * own callers, but a pure function should not have to trust that.
  */
-export function mergeWorkouts(list: readonly WorkoutSession[], rule: MergeRule): WorkoutSession[] {
+export function mergeWorkouts(list: readonly WorkoutSession[], rule: MergeRule, distinct = false): WorkoutSession[] {
   const byId = new Map(list.map((s) => [s.id, s]))
   markFollowers(byId, rule)
-  return mergedOf(workoutGroups(recordedOf(byId.values()), rule), byId)
+  const groups = workoutGroups(recordedOf(byId.values()), rule)
+  return mergedOf(distinct ? withoutExcludedCopies(groups, byId, rule.overlapRatio) : groups, byId)
+}
+
+/**
+ * The workouts without an excluded one of which any copy is one recording with any copy of a kept one:
+ * which copy of either ranks best says nothing about that.
+ */
+function withoutExcludedCopies(
+  groups: readonly WorkoutGroup[], byId: ReadonlyMap<string, WorkoutSession>, overlapRatio: number,
+): readonly WorkoutGroup[] {
+  const isExcluded = (group: WorkoutGroup) => byId.get(group.members[0]!.id)!.excluded
+  if (!groups.some(isExcluded)) return groups
+  const all = groups.flatMap((group) => {
+    const about = { group, excluded: isExcluded(group), isWorkout: group.members.every(({ id }) => countsAsWorkout(typeOf(byId.get(id)!))) }
+    return group.members.map((member) => ({ member, ...about }))
+  }).sort((a, b) => a.member.startMs - b.member.startMs)
+  const copies = new Set<WorkoutGroup>()
+  all.forEach((one, at) => {
+    // By their start, so the first that begins after this one ends is the last to look at.
+    for (let next = at + 1; next < all.length && all[next]!.member.startMs < one.member.endMs; next += 1) {
+      const other = all[next]!
+      if (one.excluded === other.excluded || one.isWorkout !== other.isWorkout) continue
+      if (overlaps(one.member, other.member, overlapRatio)) copies.add(one.excluded ? one.group : other.group)
+    }
+  })
+  return groups.filter((group) => !copies.has(group))
 }
 
 function mergedOf(groups: readonly WorkoutGroup[], byId: ReadonlyMap<string, WorkoutSession>): WorkoutSession[] {
@@ -130,7 +156,7 @@ function readRecorded(db: DbOrTx, input: {
  * rows, and only what the person merged is one.
  */
 function readNarrowed(db: DbOrTx, input: {
-  personId: string, from: string, to: string, rule: MergeRule, sourceId: string | readonly string[]
+  personId: string, from: string, to: string, rule: MergeRule, sourceId: string | readonly string[], distinct: boolean
 }): WorkoutSession[] {
   const rows = readRecorded(db, input)
   const byId = new Map(rows.map((row) => [row.id, row]))
@@ -148,9 +174,11 @@ function readNarrowed(db: DbOrTx, input: {
   }
   // Marked already, over all sources: marked again over these few, a part could seem to be out as a whole.
   const own = recordedOf(byId.values())
-  return mergedOf(typeof input.sourceId === 'string'
-    ? handGroups(own, { ...input.rule, pairs: pairsAmong(groups, (id) => byId.has(id)) })
-    : deviceGroups(own, groups, input.rule, input.sourceId), byId)
+  if (typeof input.sourceId === 'string') {
+    return mergedOf(handGroups(own, { ...input.rule, pairs: pairsAmong(groups, (id) => byId.has(id)) }), byId)
+  }
+  const ofDevice = deviceGroups(own, groups, input.rule, input.sourceId)
+  return mergedOf(input.distinct ? withoutExcludedCopies(ofDevice, byId, input.rule.overlapRatio) : ofDevice, byId)
 }
 
 const hasExcludedSession = (db: DbOrTx, personId: string): boolean => db.select({ id: overrides.id }).from(overrides)
@@ -254,7 +282,10 @@ export function readMergedWorkouts(db: DbOrTx, input: {
   to: string
   type?: string
   last?: number
-  /** Leave out the excluded copies of a workout that is kept, which are listed apart. `last` does so too. */
+  /**
+   * Leave out the excluded copies of a workout that is kept, which are listed apart. `last` does so too.
+   * One source by name answers its own rows all the same, each of which is one of its recordings.
+   */
   distinct?: boolean
   rule: MergeRule
   /** The sources of one device, or one source by name (readNarrowed); every source without it. */
@@ -267,11 +298,10 @@ export function readMergedWorkouts(db: DbOrTx, input: {
   const from = shiftLocalDateClamped(input.from, -1)
   const to = shiftLocalDateClamped(input.to, 1)
   const read = { personId: input.personId, from, to, rule: input.rule }
-  const merged = input.sourceId === undefined ? mergeWorkouts(readRecorded(db, read), input.rule)
-    : readNarrowed(db, { ...read, sourceId: input.sourceId })
-  // One source by name answers its own rows, each of which is one of its recordings.
-  const distinct = (input.distinct === true || input.last !== undefined) && typeof input.sourceId !== 'string'
-  const inRange = (distinct ? withoutExcludedCopies(merged, input.rule.overlapRatio) : merged)
+  const distinct = input.distinct === true || input.last !== undefined
+  const merged = input.sourceId === undefined ? mergeWorkouts(readRecorded(db, read), input.rule, distinct)
+    : readNarrowed(db, { ...read, sourceId: input.sourceId, distinct })
+  const inRange = merged
     .filter((w) => w.localDate >= input.from && w.localDate <= input.to)
   const matched = input.type === undefined
     ? inRange
@@ -280,12 +310,6 @@ export function readMergedWorkouts(db: DbOrTx, input: {
   if (input.fill !== true) return answered
   // Last, so only a workout this read answers pays for its samples (fillFromSamples.ts).
   return answered.map(samplesFiller(db, { personId: input.personId, nowMs: input.nowMs }))
-}
-
-function withoutExcludedCopies(list: readonly WorkoutSession[], overlapRatio: number): WorkoutSession[] {
-  const kept = list.filter((w) => !w.excluded)
-  return list.filter((w) => !w.excluded || !kept.some((other) =>
-    countsAsWorkout(typeOf(other)) === countsAsWorkout(typeOf(w)) && overlaps(w, other, overlapRatio)))
 }
 
 /**
@@ -313,17 +337,27 @@ export function mergedWorkoutFor(db: DbOrTx, input: {
 }
 
 /** The merges by hand that hold together the workout a session is a copy of, oldest first. */
-export function mergesHolding(db: DbOrTx, input: {
-  personId: string, session: { id: string, localDate: string }, rule: MergeRule
-}): StoredPair[] {
+export function mergesHolding(db: DbOrTx, input: OfSession): StoredPair[] {
   const pairs = input.rule.pairs ?? []
   if (pairs.length === 0) return []
-  const byId = new Map(readAround(db, { ...input, localDate: input.session.localDate }).map((s) => [s.id, s]))
-  markFollowers(byId, input.rule)
-  const group = workoutGroups(recordedOf(byId.values()), input.rule)
+  const group = workoutGroups(markedAround(db, input), input.rule)
     .find(({ members }) => members.some(({ id }) => id === input.session.id))
   const held = new Set(group?.heldBy.map(({ id }) => id))
   return pairs.filter(({ id }) => held.has(id))
+}
+
+/** The merges that go when the person undoes this one, whose workout the session is in (undoneWith). */
+export function mergesUndoneWith(db: DbOrTx, input: OfSession & { id: string }): StoredPair[] {
+  const undone = new Set(undoneWith(markedAround(db, input), input.rule, input.id))
+  return (input.rule.pairs ?? []).filter(({ id }) => undone.has(id))
+}
+
+interface OfSession { personId: string, session: { id: string, localDate: string }, rule: MergeRule }
+
+function markedAround(db: DbOrTx, input: OfSession) {
+  const byId = new Map(readAround(db, { ...input, localDate: input.session.localDate }).map((s) => [s.id, s]))
+  markFollowers(byId, input.rule)
+  return recordedOf(byId.values())
 }
 
 /** The rows that decide what a session of this day is a copy of. */
