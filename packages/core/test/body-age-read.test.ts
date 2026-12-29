@@ -209,7 +209,9 @@ describe('readBodyAge', () => {
       seedWorkout(shiftLocalDate(TODAY, -4), 'RUNNING')
       write('session_strength', `WORKOUT-${shiftLocalDate(TODAY, -1)}`)
       write('session', `WORKOUT-${shiftLocalDate(TODAY, -2)}`)
-      expect(readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts).toBe(2)
+      const read = readBodyAge(test.db, 'p1', { today: TODAY })
+      expect(read.generalWorkouts).toBe(2)
+      expect(read.generalWorkoutId).toBe(`WORKOUT-${shiftLocalDate(TODAY, -3)}`)
     })
 
     const deny = (sessionId: string, nowMs = 1) => overrides().put({
@@ -232,7 +234,9 @@ describe('readBodyAge', () => {
       seedWorkout(day, 'WORKOUT')
       expect(readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts).toBe(1)
       deny(`WORKOUT-${day}`)
-      expect(readBodyAge(test.db, 'p1', { today: TODAY }).generalWorkouts).toBe(0)
+      const read = readBodyAge(test.db, 'p1', { today: TODAY })
+      expect(read.generalWorkouts).toBe(0)
+      expect(read).not.toHaveProperty('generalWorkoutId')
     })
 
     it.each([null, 'WORKOUT', 'CARDIO_WORKOUT', 'HIIT', 'YOGA'])('counts a workout with a work set, recorded as %s', (type) => {

@@ -1289,6 +1289,10 @@
             "unmark": "Tel niet als krachttraining",
             "reason": "Gemarkeerd als krachttraining",
             "reasonNot": "Gemarkeerd als geen krachttraining",
+            "question": "Was dit krachttraining?",
+            "yes": "Ja",
+            "no": "Nee",
+            "takeBack": "Trek je antwoord over krachttraining in",
             "failed": "Dat is niet opgeslagen. Probeer het opnieuw."
           },
           "pending": "de cijfers van je horloge komen met de volgende synchronisatie",
@@ -3217,8 +3221,10 @@
         }
       },
       "vigorousDouble": "zware minuten tellen dubbel",
-      "generalWorkouts_one": "{{count}} algemene training telt niet mee. Was het krachttraining? Markeer die op de eigen pagina, onder Over deze training.",
-      "generalWorkouts_other": "{{count}} algemene trainingen tellen niet mee. Was er een krachttraining? Markeer die op de eigen pagina, onder Over deze training.",
+      "generalWorkouts_one": "{{count}} algemene training telt niet mee. Was het krachttraining? Beantwoord dat op de eigen pagina, onder Over deze training.",
+      "generalWorkouts_other": "{{count}} algemene trainingen tellen niet mee. Was er een krachttraining? Beantwoord dat op de eigen pagina, onder Over deze training.",
+      "generalWorkoutLink_one": "Bekijk deze training",
+      "generalWorkoutLink_other": "Bekijk de laatste",
       "fitnessAge": "fitheidsleeftijd {{age}}",
       "capped": "op de grens van {{cap}} jaar",
       "years": "{{years}} jaar",
