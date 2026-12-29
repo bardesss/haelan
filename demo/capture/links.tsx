@@ -211,6 +211,9 @@ describe('the links of the finished recording', () => {
         if (!from.has(at)) from.set(at, path)
         continue
       }
+      // A link that is not drawn may not take what it said along.
+      const empty = [...container.querySelectorAll('li')].filter((item) => item.textContent === '' && item.querySelector('svg, img, button, input') === null)
+      if (empty.length > 0) dead.push(`${path}: ${empty.length} empty list items in ${empty[0]!.parentElement!.className}`)
       const found = await leadsTo(path)
       // What a panel asked for as it opened.
       await flush(client, () => container.innerHTML)

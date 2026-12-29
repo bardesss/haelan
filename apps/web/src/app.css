@@ -1312,7 +1312,7 @@ h2.label { margin: 0; }
 .worth-noting { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--font-size-xs); }
 .worth-noting-link { display: block; border-radius: var(--radius-sm); color: var(--text-muted); text-decoration: none; }
 .worth-noting-link strong { color: var(--text-primary); font-weight: var(--weight-semibold); }
-.worth-noting-link:hover { text-decoration: underline; }
+a.worth-noting-link:hover { text-decoration: underline; }
 .worth-noting-go { display: none; }
 @media (max-width: 620px) {
   .card:has(> .worth-noting) { display: block; }

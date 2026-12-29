@@ -163,7 +163,10 @@ export function canOpen(to: string): boolean {
   return opens(to)
 }
 
-/** A link to one of the app's own pages, or nothing where that page cannot be opened (canOpen). */
+/**
+ * A link to one of the app's own pages, or nothing where that page cannot be opened (canOpen). So a link
+ * around words that have to stay asks canOpen itself, and draws them without it.
+ */
 export function Link({ to, className, children, ...rest }: {
   to: string
   className?: string
