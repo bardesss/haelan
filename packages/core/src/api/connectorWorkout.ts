@@ -41,10 +41,11 @@ export interface ConnectorWorkout {
 /** The catalogue entry these workouts are archived under. */
 export const CONNECTOR_DATA_TYPE = 'connector-workout'
 
-const PLATFORM = 'CONNECTOR'
+/** The `platform` of every connected app's data source. */
+export const CONNECTOR_PLATFORM = 'CONNECTOR'
 
 /** What the external id of every connected app's source starts with. */
-export const CONNECTOR_SOURCE_PREFIX = `${PLATFORM}:`
+export const CONNECTOR_SOURCE_PREFIX = `${CONNECTOR_PLATFORM}:`
 
 /** Whether a source with this external id is a connected app. */
 export const isConnectorSource = (externalId: string): boolean => externalId.startsWith(CONNECTOR_SOURCE_PREFIX)
@@ -54,7 +55,7 @@ export const connectorSourceKey = (sourceName: string): string => sourceName.tri
 
 /** The `dataSource` SourceRegistry (store/sources.ts) resolves to this app's source. */
 export function connectorDataSource(sourceName: string): Record<string, unknown> {
-  return { platform: PLATFORM, application: { packageName: sourceName } }
+  return { platform: CONNECTOR_PLATFORM, application: { packageName: sourceName } }
 }
 
 /**
