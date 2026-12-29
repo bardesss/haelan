@@ -33,7 +33,7 @@ export interface FigureRowStrip {
   label?: string
   // A strip whose dots open their own sessions (the hero's wiring, Sparkline's pointIds and
   // opensDay), and one drawn upside down so a lower value sits higher (a time on a course).
-  pointIds?: readonly string[]
+  pointIds?: readonly (string | undefined)[]
   onPointClick?: (id: string) => void
   opensDay?: { current: string, tail: string, idle: string, named: (name: string) => string }
   inverse?: boolean

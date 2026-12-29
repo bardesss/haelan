@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Glance } from '../../packages/core/src/query/glance.ts'
-import { islandGlance, markWorkoutsWithoutPage, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, unreachableActivityDays, unreachableDays, unreachableListedWorkouts, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from '../../demo/capture/slice.ts'
+import { islandGlance, markWorkoutsWithoutPage, nutritionWeekLinks, recordDays, sliceToFirstDay, trimGlance, trimWorkoutLinks, unreachableActivityDays, unreachableDays, unreachableListedWorkouts, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkoutLinks, unreachableWorkouts, unreachableWorthNoting } from '../../demo/capture/slice.ts'
 
 const P = '/api/v1/p/demo'
 
@@ -182,6 +182,81 @@ describe('markWorkoutsWithoutPage and unreachableListedWorkouts', () => {
     const before = recorded.get(views[0]!)
     markWorkoutsWithoutPage(recorded)
     expect(recorded.get(views[0]!)).toBe(before)
+  })
+})
+
+describe('trimWorkoutLinks and unreachableWorkoutLinks', () => {
+  // Six workouts in a row, a to f, of which the demo has the pages of a, c, d and f.
+  const page = (id: string, nav: { previous: string | null, next: string | null }, before: string | null, dots: string[], over: object = {}) => ({
+    sessionId: id, nav, previous: before === null ? null : { sessionId: before, localDate: '2026-01-01', values: { pace: 300 } },
+    figures: { pace: { strip: dots.map((sessionId) => ({ sessionId, value: 1 })) } }, day: { otherWorkouts: [] },
+    before: { night: null as object | null }, after: { night: null as object | null }, ...over,
+  })
+  const recordedPages = () => new Map<string, unknown>([
+    [`${P}/workout/a`, page('a', { previous: null, next: 'b' }, null, ['a'])],
+    [`${P}/workout/c`, page('c', { previous: 'b', next: 'd' }, 'b', ['a', 'b', 'c'])],
+    [`${P}/workout/d`, page('d', { previous: 'c', next: 'e' }, 'c', ['c', 'd'])],
+    [`${P}/workout/f`, page('f', { previous: 'e', next: 'g' }, 'e', ['e', 'f'])],
+    ...['a', 'c', 'd', 'f'].map((id) => [`${P}/sessions/${id}`, { id, startMs: id.charCodeAt(0) }] as const),
+  ])
+  const body = (recorded: Map<string, unknown>, id: string) => recorded.get(`${P}/workout/${id}`) as ReturnType<typeof page>
+
+  it('names each arrow, link to the previous one and dot without a page', () => {
+    expect(unreachableWorkoutLinks(recordedPages())).toEqual([
+      `b (from ${P}/workout/a)`, `b (from ${P}/workout/c)`, `e (from ${P}/workout/d)`, `e (from ${P}/workout/f)`, `g (from ${P}/workout/f)`,
+    ])
+  })
+
+  it('leads an arrow to the nearest workout with a page, and turns it off where there is none', () => {
+    const recorded = recordedPages()
+    trimWorkoutLinks(recorded)
+    expect(['a', 'c', 'd', 'f'].map((id) => body(recorded, id).nav)).toEqual([
+      { previous: null, next: 'c' }, { previous: 'a', next: 'd' }, { previous: 'c', next: 'f' }, { previous: 'd', next: null },
+    ])
+    expect(unreachableWorkoutLinks(recorded)).toEqual([])
+  })
+
+  it('keeps the comparison and the dots, marked where they have no page to open', () => {
+    const recorded = recordedPages()
+    const captured = structuredClone(body(recorded, 'c'))
+    const before = body(recorded, 'c')
+    trimWorkoutLinks(recorded)
+    expect(body(recorded, 'c').previous).toEqual({ sessionId: 'b', localDate: '2026-01-01', values: { pace: 300 }, noPage: true })
+    expect(body(recorded, 'c').figures.pace.strip).toEqual([{ sessionId: 'a', value: 1 }, { sessionId: 'b', value: 1, noPage: true }, { sessionId: 'c', value: 1 }])
+    expect(body(recorded, 'd').previous).toEqual({ sessionId: 'c', localDate: '2026-01-01', values: { pace: 300 } })
+    expect(before, 'the recorded body itself is left alone').toEqual(captured)
+  })
+
+  it('passes over the second address of a merged workout, and orders two that start together by id', () => {
+    const recorded = recordedPages()
+    // The copy merged into d answers at its own address with d's page.
+    recorded.set(`${P}/workout/copy`, page('d', { previous: 'c', next: 'e' }, 'c', ['d']))
+    recorded.set(`${P}/sessions/copy`, { id: 'd', startMs: 'd'.charCodeAt(0) })
+    recorded.set(`${P}/sessions/c`, { id: 'c', startMs: 'd'.charCodeAt(0) })
+    trimWorkoutLinks(recorded)
+    expect(body(recorded, 'a').nav.next).toBe('c')
+    expect(body(recorded, 'f').nav.previous).toBe('d')
+    expect(body(recorded, 'copy').nav).toEqual({ previous: 'c', next: 'f' })
+  })
+
+  it('keeps the nights around a workout, marked where they have no page to open', () => {
+    const recorded = recordedPages()
+    recorded.set(`${P}/workout/a`, page('a', { previous: null, next: null }, null, [], {
+      before: { night: { localDate: '2026-01-01', asleep: 1 } }, after: { night: { localDate: '2026-01-02', asleep: 2 } },
+    }))
+    recorded.set(`${P}/night/2026-01-01`, {})
+    expect(unreachableWorkoutLinks(recorded)).toContain(`night 2026-01-02 (from ${P}/workout/a)`)
+    trimWorkoutLinks(recorded)
+    expect(body(recorded, 'a').before).toEqual({ night: { localDate: '2026-01-01', asleep: 1 } })
+    expect(body(recorded, 'a').after).toEqual({ night: { localDate: '2026-01-02', asleep: 2, noPage: true } })
+    expect(unreachableWorkoutLinks(recorded)).toEqual([])
+  })
+
+  it('names a workout of the same day without a page', () => {
+    const recorded = recordedPages()
+    recorded.set(`${P}/workout/a`, page('a', { previous: null, next: null }, null, [], { day: { otherWorkouts: [{ id: 'zzz' }] } }))
+    trimWorkoutLinks(recorded)
+    expect(unreachableWorkoutLinks(recorded)).toEqual([`zzz (from ${P}/workout/a)`])
   })
 })
 

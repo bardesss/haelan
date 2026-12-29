@@ -127,7 +127,9 @@ export function WorkoutHero({ page, onOpenWorkout }: {
   // ids, Sparkline's pointIds): two sessions of a type can share a day, and by date only one of
   // them could be reached. The one already open is this session, not this day (useOpensDay's
   // `current`), so a same-day sibling still opens.
-  const opens = useOpensDay(page.sessionId, onOpenWorkout, words.context ?? 'workout')
+  // Nothing to offer where no other dot has a workout to open (the demo's `noPage`).
+  const opensAny = strip?.ids.some((id) => id !== undefined && id !== page.sessionId) === true
+  const opens = useOpensDay(page.sessionId, opensAny ? onOpenWorkout : undefined, words.context ?? 'workout')
   // A filled rate's own dot, among rates the watch took over moving time, carries the same words
   // as the line under the verdict: the strip's annotation for this session's own point, found by
   // its id rather than its date, since a same-type sibling on the same day is a dot of its own and
@@ -182,7 +184,7 @@ export function WorkoutHero({ page, onOpenWorkout }: {
           {rank !== null && <p className="workout-hero-line workout-hero-rank">{rank}</p>}
           {previous !== null && <p className="workout-hero-line workout-hero-previous">{previous}</p>}
           {best !== null && <p className="workout-hero-line workout-hero-best">{best}</p>}
-          {previous !== null && page.previous !== null && (
+          {previous !== null && page.previous !== null && page.previous.noPage !== true && (
             <Link to={workoutPath(page.previous.sessionId)} className="card-link">{t('activity.workout.page.view')}</Link>
           )}
         </div>

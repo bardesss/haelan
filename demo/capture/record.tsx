@@ -33,11 +33,12 @@ import { DEMO_CLOCK_MS } from '../../apps/web/src/demo/instant.js'
 import { answerLogbook, answersLogbook, logLists } from '../../apps/web/src/demo/logbook.js'
 import { flush } from '../../apps/web/test/flush.js'
 import { startCaptureServer } from './server.js'
-import { markWorkoutsWithoutPage, nutritionWeekLinks, sliceToFirstDay, unreachableActivityDays, unreachableDays, unreachableListedWorkouts, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
+import { markWorkoutsWithoutPage, nutritionWeekLinks, sliceToFirstDay, trimWorkoutLinks, unreachableActivityDays, unreachableDays, unreachableListedWorkouts, unreachableNutritionDays, unreachableNutritionWeeks, unreachableRecordDays, unreachableRecordPeriods, unreachableRecordPeriodWorkouts, unreachableRecordWorkouts, unreachableRouteWorkouts, unreachableWorkoutLinks, unreachableWorkouts, unreachableWorthNoting } from './slice.js'
 import { compactRecorded } from './compact.js'
 import type { CaptureServer } from './server.js'
 import { writeCapture } from '../../scripts/capture-demo.mjs'
 import type { WorkoutSession, WorkoutSessionDetail } from '../../apps/web/src/data/useSessions.js'
+import type { WorkoutPageData } from '../../apps/web/src/data/useWorkoutPage.js'
 import type { Night } from '../../apps/web/src/data/useNights.js'
 import type { MetricSeries } from '../../apps/web/src/data/useSeries.js'
 
@@ -489,6 +490,23 @@ describe('the capture sweep', () => {
       expect(workouts.filter(({ noPage }) => noPage === true), `workouts in the default ${range} without a page`).toEqual([])
     }
     expect(unreachableListedWorkouts(server.recorded), 'workouts Activity links to that the demo cannot open').toEqual([])
+    // The arrows of the workout pages, walked back from the newest: every recorded workout once, and the
+    // same way forward again. The comparison with the previous workout is all still there.
+    const workoutPage = (id: string) => server.recorded.get(`${person}/workout/${id}`) as WorkoutPageData
+    const allPages = () => [...server.recorded.keys()].filter((url) => url.startsWith(`${person}/workout/`)).map((url) => url.split('/workout/')[1]!)
+    const compared = allPages().filter((id) => workoutPage(id).previous !== null)
+    trimWorkoutLinks(server.recorded)
+    expect(allPages().filter((id) => workoutPage(id).previous !== null), 'workouts compared with the previous one').toEqual(compared)
+    const own = allPages().filter((id) => workoutPage(id).sessionId === id)
+    const walk = (from: string | undefined, way: 'previous' | 'next') => {
+      const seen: string[] = []
+      for (let id = from ?? null; id !== null && !seen.includes(id); id = workoutPage(id).nav[way]) seen.push(id)
+      return seen
+    }
+    const back = walk(own.find((id) => workoutPage(id).nav.next === null), 'previous')
+    expect([...back].sort(), 'workouts the arrow back passes').toEqual([...own].sort())
+    expect(walk(back.at(-1), 'next'), 'workouts the arrow forward passes').toEqual([...back].reverse())
+    expect(unreachableWorkoutLinks(server.recorded), 'workouts and nights a workout page links to that the demo cannot open').toEqual([])
     expect(unreachableRouteWorkouts(server.recorded), 'workouts a same-route card opens that the demo cannot open').toEqual([])
     expect(unreachableRecordWorkouts(server.recorded), 'workouts a record opens that the demo cannot open').toEqual([])
     expect(unreachableRecordDays(server.recorded, DEMO_DATE), 'days a record opens that the demo cannot answer').toEqual([])

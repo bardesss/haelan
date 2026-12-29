@@ -26,7 +26,13 @@ export type WorkoutFigureKey = 'pace' | 'speed' | 'swimPace' | 'distance' | 'mov
  *  takes its verdict's tone - workoutPage.ts's own WorkoutStripPoint. */
 export interface WorkoutStripPoint {
   sessionId: string, localDate: string, value: number | null, standing: GlanceStanding | null, judged: 'better' | 'worse' | null
+  /** Its page cannot be opened, so its dot opens nothing. Only the demo's capture sets it
+   *  (demo/capture/slice.ts); no server sends it. */
+  noPage?: true
 }
+
+/** The night before or after a workout. `noPage` as on a strip's point: drawn, and not linked to. */
+export interface WorkoutNight { localDate: string, asleep: PageFigure, deep: PageFigure, noPage?: true }
 
 /** A workout figure: a PageFigure whose strip is WorkoutStripPoint rather than GlanceStripDay,
  *  plus the key it is filed under (workoutPage.ts's own WorkoutFigure). */
@@ -94,13 +100,14 @@ export interface WorkoutPageData {
    *  speed, a swim's pace per 100 m), read as the hero reads it; null for a time hero, a comparison
    *  with a reason, or too few earlier readings (workoutPage.ts's rankOf). */
   rank: ComparisonFacet | null
-  previous: { sessionId: string, localDate: string, values: Partial<Record<PreviousKey, number>> } | null
+  /** `noPage` as on a strip's point: compared with, and not linked to. */
+  previous: { sessionId: string, localDate: string, values: Partial<Record<PreviousKey, number>>, noPage?: true } | null
   /** The category's Records bests (workoutPage.ts's best): one per kind the category keeps, null
    *  where none is held; `longest`, `furthest` and `most-climb` always present. Milliseconds for
    *  `longest`, whole metres for `furthest` and `most-climb`, whole seconds for each `fastest-*`. */
   best: Partial<Record<SessionRecordKind, RecordRef | null>> & Record<'longest' | 'furthest' | 'most-climb', RecordRef | null>
   day: { steps: PageFigure, activeMinutes: PageFigure, otherWorkouts: WorkoutSession[] }
-  after: { night: { localDate: string, asleep: PageFigure, deep: PageFigure } | null, restingHeartRate: PageFigure | null }
+  after: { night: WorkoutNight | null, restingHeartRate: PageFigure | null }
   /** How far heart rate fell one and two minutes after the end, in whole bpm, each judged against
    *  the latest ten workouts of the type, and the minute means each fall is between (`readings`,
    *  whole bpm, null for a minute with no reading); null when neither minute had a reading, and
@@ -112,7 +119,7 @@ export interface WorkoutPageData {
     history: number
   } | null
   /** The night ending on the workout's own date and that morning's recovery; null for each with no value. */
-  before: { night: { localDate: string, asleep: PageFigure, deep: PageFigure } | null, recovery: GlanceRecovery | null, restingHeartRate: PageFigure | null }
+  before: { night: WorkoutNight | null, recovery: GlanceRecovery | null, restingHeartRate: PageFigure | null }
   /** Pace (whole seconds per km, from the route), or for a ride its speed in its place (metres per
    *  second at two decimals), and cadence (whole steps per minute, from the workout's own device's
    *  steps, a run's or a walk's alone) a minute at a time; null for each the workout cannot give. */
