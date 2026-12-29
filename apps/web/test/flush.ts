@@ -59,6 +59,11 @@ export const TOTAL_CEILING_MS = 15_000
  * sample, taken after the first "nothing in flight" reading, to match it before calling the page
  * settled. Either check alone can lie about "settled"; both together is what the word means.
  *
+ * That second sample also has to follow a pump in which neither cache reported anything, the quiet
+ * pump atRest() below explains. An answer is in the cache before the page is told of it, and what the
+ * page then asks for can be answered within the same pump. Without this the page could be called
+ * settled while it still showed what it showed before both (#894).
+ *
  * Throws on running out of budget rather than returning: a page that started and then got stuck
  * (a real bug, in flight forever or still changing after the fetch count returns to zero) exits
  * the loop the same way a page that settled normally does, on the last comparison finding no
@@ -144,6 +149,9 @@ export async function flush(
   // on 0`, which is that shape exactly, and the same test passes in isolation because without the
   // contention the mutation is still in flight when flush() takes its first sample.
   let sawFetch = inFlight() || results() > 0
+  let reports = 0
+  const count = () => { reports += 1 }
+  const stops = [queryClient.getQueryCache().subscribe(count), queryClient.getMutationCache().subscribe(count)]
   let previous = getHtml()
   let idleOnce = false
   let pumps = 0
@@ -151,50 +159,57 @@ export async function flush(
   let gated = 0
   let changed = 0
   let progressed = 0
+  let reported = 0
   const started = performance.now()
   const ceiling = started + ceilingMs
   let seenResults = results()
   let lastProgress = started
-  do {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)) })
-    pumps += 1
-    const landed = results()
-    if (landed > seenResults) {
-      seenResults = landed
-      lastProgress = performance.now()
-      progressed += 1
-    }
-    if (inFlight()) {
-      sawFetch = true
-      idleOnce = false
-      fetching += 1
-      previous = getHtml()
-      continue
-    }
-    // Nothing in flight, but something mounted is still waiting for its first result: the page is
-    // between two dependent queries rather than done. This is the gap that made this helper lie.
-    // `useWorkoutSession` is `enabled: personId !== undefined`, and `personId` comes from
-    // `useSession`'s own request, so the second query cannot start until the first has resolved
-    // AND React has re-rendered with it. In that window the fetch count is zero and the HTML is
-    // whatever it was before - "Loading", on both sides - which is exactly what the two checks
-    // below accept as settled. CI on Node 26 put two pumps inside it and the workout page's test
-    // read Loading off a page flush() had just called finished.
-    if (awaitingResult()) {
-      idleOnce = false
-      gated += 1
-      previous = getHtml()
-      continue
-    }
-    if (!sawFetch) {
-      previous = getHtml()
-      continue
-    }
-    const current = getHtml()
-    if (idleOnce && current === previous) return
-    if (current !== previous) changed += 1
-    idleOnce = true
-    previous = current
-  } while (performance.now() < Math.min(lastProgress + budgetMs, ceiling))
+  try {
+    do {
+      reports = 0
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)) })
+      pumps += 1
+      if (reports > 0) reported += 1
+      const landed = results()
+      if (landed > seenResults) {
+        seenResults = landed
+        lastProgress = performance.now()
+        progressed += 1
+      }
+      if (inFlight()) {
+        sawFetch = true
+        idleOnce = false
+        fetching += 1
+        previous = getHtml()
+        continue
+      }
+      // Nothing in flight, but something mounted is still waiting for its first result: the page is
+      // between two dependent queries rather than done. This is the gap that made this helper lie.
+      // `useWorkoutSession` is `enabled: personId !== undefined`, and `personId` comes from
+      // `useSession`'s own request, so the second query cannot start until the first has resolved
+      // AND React has re-rendered with it. In that window the fetch count is zero and the HTML is
+      // whatever it was before - "Loading", on both sides - which is exactly what the two checks
+      // below accept as settled. CI on Node 26 put two pumps inside it and the workout page's test
+      // read Loading off a page flush() had just called finished.
+      if (awaitingResult()) {
+        idleOnce = false
+        gated += 1
+        previous = getHtml()
+        continue
+      }
+      if (!sawFetch) {
+        previous = getHtml()
+        continue
+      }
+      const current = getHtml()
+      if (idleOnce && current === previous && reports === 0) return
+      if (current !== previous) changed += 1
+      idleOnce = true
+      previous = current
+    } while (performance.now() < Math.min(lastProgress + budgetMs, ceiling))
+  } finally {
+    for (const stop of stops) stop()
+  }
   // The counts, not just the sentence: "never settled" and "never started" are two different
   // failures and the sentence alone names neither, which is exactly how the animation race this
   // budget was losing stayed undiagnosed - the report it produced said nothing a reader could act
@@ -213,6 +228,7 @@ export async function flush(
     `flush() timed out after ${elapsed}ms (${ranOut}): the page never settled `
     + `(or never started changing at all) - ${pumps} pumps, in flight on ${fetching}, `
     + `waiting on a mounted query on ${gated}, changed on ${changed}, `
+    + `told by a cache on ${reported}, `
     + `${progressed} query results`,
   )
 }

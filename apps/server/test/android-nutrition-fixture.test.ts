@@ -132,9 +132,12 @@ const FULL_SATURDAY: Day = {
 describe('the Android nutrition fixtures', () => {
   it('a person with two years of food, a partly logged Thursday and a Sunday still running', async () => {
     const { h, get } = await person()
-    for (let i = 2; i < 760; i += 1) {
-      if (dateBefore(i) !== THURSDAY) log(h, dateBefore(i), usualDay(i))
-    }
+    // One transaction: with one for every row this takes four times as long.
+    h.app.haelan.instance.db.transaction(() => {
+      for (let i = 2; i < 760; i += 1) {
+        if (dateBefore(i) !== THURSDAY) log(h, dateBefore(i), usualDay(i))
+      }
+    })
     log(h, THURSDAY, { foods: [{ name: 'Oats', kcal: 480, meal: 'BREAKFAST' }], macros: [17, 80, 10], drinks: [250], burned: 2400 })
     log(h, SATURDAY, FULL_SATURDAY)
     log(h, TODAY, { foods: [{ name: 'Oats', kcal: 480, meal: 'BREAKFAST' }], macros: [17, 80, 10], drinks: [300, 200] })
