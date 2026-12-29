@@ -3,7 +3,7 @@ import { ConfigError, requireDate } from '@haelan/core'
 import type { IntradayResult, Night, WorkoutSession } from '@haelan/core'
 import { errorBody, statusFor } from '../../api/envelope.ts'
 import {
-  optionalPositiveInt, personQueryOf, requireBoundedRange, requireDateRange, requireMs, requireString,
+  optionalPositiveInt, personIdOf, personQueryOf, requireBoundedRange, requireDateRange, requireMs, requireString,
   roundMetricValueOrNull, sendHashed,
 } from './shared.ts'
 
@@ -247,6 +247,8 @@ export function registerTier2Routes(app: FastifyInstance): void {
       ...session,
       hasWorkSets: personQuery.hasWorkSets(session),
       strengthBySets: personQuery.strengthBySets(session),
+      // What undoing takes away: the merge by hand this workout is one through, or null.
+      mergeId: app.haelan.instance.workoutMerges.latestOf(personIdOf(request), session),
       // The session filled above, not the id read and filled again.
       cardioLoad: personQuery.cardioLoad({ session }),
       // Never null here: `session` above already resolved this exact id, and workoutSplits cannot

@@ -1250,6 +1250,17 @@
           "merged": "Recorded by {{source}}, merged with {{others}}",
           "named": "named “{{name}}”",
           "excluded": "excluded",
+          "merge": {
+            "byHand": "merged by hand",
+            "open": "Merge with another workout",
+            "undo": "Undo merge",
+            "choose": "Choose the workout that is the same one. You can undo it.",
+            "when": "{{date}}, {{from}} to {{to}}",
+            "loading": "Looking for workouts nearby…",
+            "none": "There is no other workout from the day before to the day after.",
+            "notLoaded": "The other workouts did not load. Try again.",
+            "failed": "That did not save. Try again."
+          },
           "strength": {
             "marked": "counts as strength training",
             "bySets": "counts as strength training because of its sets",

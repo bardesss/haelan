@@ -844,11 +844,13 @@ function excludedFieldsFor(override: OverlayOverride): { excluded: boolean, excl
   return { excluded, excludeReason: excluded ? override.reason : null }
 }
 
-function composeSessionDetail(sessionId: string, body: unknown, overlay: Overlay): unknown {
+function composeSessionDetail(sessionId: string, captured: unknown, overlay: Overlay): unknown {
+  // Without it the page offers no merge: every figure here is a recording, which none could change.
+  const { mergeId: _, ...body } = captured as Record<string, unknown>
   // Recorded on every read, whether or not this session carries an override (yet): see
   // affectedRangeFor's own comment for why a session-scope write has no date of its own to send,
   // and why this is where one has to come from instead.
-  const { kind, startMs, startOffsetMinutes, localDate, attrs } = body as OverriddenSession & { attrs?: { exerciseType?: string | null } }
+  const { kind, startMs, startOffsetMinutes, localDate, attrs } = body as unknown as OverriddenSession & { attrs?: { exerciseType?: string | null } }
   if (typeof localDate === 'string') {
     overlay.sessions.set(sessionId, {
       kind, startMs, startOffsetMinutes, localDate, ...(kind === 'exercise' ? { exerciseType: attrs?.exerciseType ?? null } : {}),
@@ -857,7 +859,7 @@ function composeSessionDetail(sessionId: string, body: unknown, overlay: Overlay
 
   const override = sessionOverrideFor(overlay, sessionId)
   if (!override) return body
-  return { ...(body as Record<string, unknown>), ...excludedFieldsFor(override) }
+  return { ...body, ...excludedFieldsFor(override) }
 }
 
 /** A night is drawn as captured; its recordings are remembered, since each can be excluded from its page. */

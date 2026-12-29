@@ -8,6 +8,7 @@ import { SampleKeys } from '../db/keys.ts'
 import type { DeriveQueue } from './deriveQueue.ts'
 import { ConfigError, OverrideChangedError } from '../errors.ts'
 import { localDateOf } from '../derive/localDay.ts'
+import { datesMergedWith } from './handPairs.ts'
 import { sleepNeighbourDates } from '../derive/sleep.ts'
 import { exerciseDatesSpanning } from '../sync/dirtyDates.ts'
 import {
@@ -184,7 +185,7 @@ export class OverrideStore {
 
   /**
    * Every local day a write to this target re-derives, sorted and without repeats: the target's own
-   * day, the nights either side of a sleep session, and the workout days a heart rate reading
+   * day, the nights either side of a sleep session, the days a workout was merged with by hand, and the workout days a heart rate reading
    * feeds. Empty when nothing names a day yet. The same list `#markAffected` marks, for the reason
    * `affectedLocalDate` gives.
    */
@@ -213,6 +214,8 @@ export class OverrideStore {
         .where(and(eq(sessions.id, parseSessionTarget(targetKey)), eq(sessions.personId, personId))).get()?.kind
       if (kind === 'sleep') {
         for (const date of sleepNeighbourDates([localDate])) dates.add(date)
+      } else if (kind === 'exercise') {
+        for (const date of datesMergedWith(tx, personId, localDate)) dates.add(date)
       }
     }
     // A workout is filed on the date it ends, so a heart rate reading before midnight belongs to

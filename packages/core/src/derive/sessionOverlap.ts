@@ -63,11 +63,7 @@ export function groupSessions(input: GroupSessionsInput): SessionGroup[] {
 
   const groups: SessionGroup[] = []
   for (const members of byRoot.values()) {
-    const ordered = [...members].sort((a, b) => (
-      input.priority.rank(a.kind, a.sourceId) - input.priority.rank(b.kind, b.sourceId)
-      || a.startMs - b.startMs
-      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-    ))
+    const ordered = [...members].sort(byRank(input.priority))
     groups.push({ primary: ordered[0]!, alternates: ordered.slice(1) })
   }
 
@@ -76,6 +72,13 @@ export function groupSessions(input: GroupSessionsInput): SessionGroup[] {
     || (a.primary.id < b.primary.id ? -1 : a.primary.id > b.primary.id ? 1 : 0)
   ))
 }
+
+/** Best ranked first, then the earliest start. */
+export const byRank = (priority: Priority) => (a: SessionLike, b: SessionLike): number => (
+  priority.rank(a.kind, a.sourceId) - priority.rank(b.kind, b.sourceId)
+  || a.startMs - b.startMs
+  || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+)
 
 function overlaps(a: SessionLike, b: SessionLike, ratio: number): boolean {
   const shorter = Math.min(a.endMs - a.startMs, b.endMs - b.startMs)

@@ -18,6 +18,7 @@ import { registerPeriodRoutes } from './period.ts'
 import { registerNutritionRoutes } from './nutrition.ts'
 import { registerMoreRoutes } from './more.ts'
 import { registerDataTypeRoutes } from './dataTypes.ts'
+import { registerWorkoutMergeRoutes } from './workoutMerges.ts'
 import { registerCompanionRoutes } from './companion.ts'
 
 /**
@@ -69,6 +70,7 @@ export function registerV1(app: FastifyInstance, testOnlyExtra?: (app: FastifyIn
   registerNutritionRoutes(app)
   registerMoreRoutes(app)
   registerDataTypeRoutes(app)
+  registerWorkoutMergeRoutes(app)
   registerCompanionRoutes(app)
 
   testOnlyExtra?.(app)
