@@ -1992,7 +1992,9 @@ button.week-bar-slot { cursor: pointer; }
    first line splits into a type/duration group on the left and a calories/heart rate group on
    the right; the second, when it renders at all, is a single muted line of whatever the session
    actually recorded. */
-.session-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); }
+/* Whole in the expanded list's columns, as a night's row is, and as wide as the link around it, which is a
+   flex box on a phone: a row as wide as its own words ends its figures somewhere else than the next. */
+.session-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--font-size-sm); break-inside: avoid; flex: 1; min-width: 0; }
 .session-row:last-child { border-bottom: 0; }
 /* Tracks, not space-between. The figures were the third item of a flex row whose first item is a
    name of any length, so they landed wherever that name happened to end and no two rows agreed.
@@ -2015,7 +2017,8 @@ button.week-bar-slot { cursor: pointer; }
 .session-row-icon svg { width: 18px; height: 18px; }
 /* Says the row opens something. It has linked to the workout page since M8b with only a hover
    background to suggest it, which a finger never sees. Quiet until the row is hovered or focused. */
-.session-row-go { display: inline-flex; align-self: center; color: var(--text-faint); flex: none; }
+/* In the last column by name: a row without figures would put it in theirs. */
+.session-row-go { display: inline-flex; align-self: center; color: var(--text-faint); flex: none; grid-column: 4; }
 .session-row-go svg { width: 16px; height: 16px; }
 .session-row-link:hover .session-row-go,
 .session-row-link:focus-visible .session-row-go { color: var(--accent-soft); }
