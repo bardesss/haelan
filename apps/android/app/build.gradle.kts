@@ -292,7 +292,7 @@ dependencies {
     // for (GHSA-xxph-c9ww-hj94). A constraint only raises that version, and it can go once they ask
     // for this one or later themselves.
     constraints {
-        implementation("com.google.guava:guava:33.7.2-android")
+        implementation("com.google.guava:guava:33.8.0-android")
     }
     // Periodic background sync: the only scheduler in this app. Version lives here,
     // next to the other five, so there is no catalog to drift (root build file, line 1).
@@ -336,10 +336,10 @@ dependencies {
 // with AGP 9.6, except commons-lang3. By name and lazily, because the Android plugin creates it.
 configurations.matching { it.name == "androidLintTool" }.configureEach {
     listOf(
-        "org.bouncycastle:bcprov-jdk18on:1.86",
-        "org.bouncycastle:bcpkix-jdk18on:1.86",
-        "com.google.guava:guava:33.7.2-jre",
-        "org.apache.commons:commons-lang3:3.18.0",
+        "org.bouncycastle:bcprov-jdk18on:1.87",
+        "org.bouncycastle:bcpkix-jdk18on:1.87",
+        "com.google.guava:guava:33.8.0-android",
+        "org.apache.commons:commons-lang3:3.22.0",
     ).forEach { dependencyConstraints.add(project.dependencies.constraints.create(it)) }
 }
 
