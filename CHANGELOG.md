@@ -9,6 +9,24 @@ Versioning follows [Semantic Versioning](https://semver.org/); see
 
 Entries from 1.1.0 and earlier were written by hand and are kept as they were.
 
+## [2.38.0](https://github.com/bardesss/haelan/compare/v2.37.0...v2.38.0) (2027-01-02)
+
+
+### Features
+
+* **web:** set up the openGym adapter from Connected apps ([#908](https://github.com/bardesss/haelan/issues/908)) ([6606b6e](https://github.com/bardesss/haelan/commit/6606b6eac3ea1c886b90bbbc690ad0eb07001b8f))
+
+
+### Bug Fixes
+
+* **deps:** give @fastify/static a glob past its open advisories ([#913](https://github.com/bardesss/haelan/issues/913)) ([623550c](https://github.com/bardesss/haelan/commit/623550c2c9ab7bd6fcd1b4e224d33947480c00a9))
+* **deps:** pull glob and minimatch past their open advisories ([#907](https://github.com/bardesss/haelan/issues/907)) ([6d10687](https://github.com/bardesss/haelan/commit/6d1068743983b32cc5cc8c31a37bf11f844f4f40))
+
+
+### Performance Improvements
+
+* **mcp:** leave the $schema line out of the tool list ([#909](https://github.com/bardesss/haelan/issues/909)) ([ab71cf5](https://github.com/bardesss/haelan/commit/ab71cf598f68f82e871d056bd46b33885608c18d))
+
 ## [2.37.0](https://github.com/bardesss/haelan/compare/v2.36.0...v2.37.0) (2026-12-29)
 
 
