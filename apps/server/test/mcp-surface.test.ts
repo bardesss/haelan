@@ -48,6 +48,13 @@ describe('the tool list', () => {
     }
   })
 
+  // Without the line a schema is JSON Schema 2020-12 to a client, and these say nothing another dialect
+  // reads differently: a tuple or a shared definition would be written in another way there.
+  it('names no dialect, and needs none', () => {
+    expect(tools.map((t) => t.name)).toEqual(CATALOGUE.map((t) => t.name))
+    expect(JSON.stringify(tools)).not.toMatch(/"(\$schema|\$ref|\$defs|definitions|prefixItems|additionalItems)":/)
+  })
+
   it('marks every tool read only, with a title', () => {
     for (const t of tools) {
       expect(t.annotations?.readOnlyHint, t.name).toBe(true)
