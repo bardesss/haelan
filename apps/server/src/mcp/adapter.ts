@@ -24,6 +24,8 @@
  */
 import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { HaelanError } from '@haelan/core'
 import type { PersonQuery } from '@haelan/core'
 import { CATALOGUE } from './catalogue.ts'
@@ -192,6 +194,29 @@ export function countRows(outputSchema: z.ZodRawShape, result: unknown): number 
  */
 const OPEN_OUTPUT = new Map(CATALOGUE.map((tool) => [tool.name, openSchemaOf(tool.outputSchema)]))
 
+/** True of the whole surface: `run` is handed a PersonQuery, which only reads. */
+const ANNOTATIONS = { readOnlyHint: true }
+
+/**
+ * A schema without its `$schema` line, which means JSON Schema 2020-12 to a client (MCP 2025-11-25,
+ * Schema Dialect), so that is the dialect it is written in.
+ */
+function wireSchema(shape: z.ZodRawShape, io: 'input' | 'output'): Tool['inputSchema'] {
+  const { $schema: _, ...schema } = z.toJSONSchema(z.object(shape), { target: 'draft-2020-12', io })
+  return schema as Tool['inputSchema']
+}
+
+/**
+ * The answer to `tools/list`. Not the SDK's own, which writes draft-07 and says so in every schema:
+ * two lines per tool that an agent pays for and learns nothing from.
+ */
+const TOOL_LIST: Tool[] = CATALOGUE.map((tool) => ({
+  name: tool.name, title: tool.title, description: tool.description,
+  inputSchema: wireSchema(tool.inputSchema, 'input'),
+  outputSchema: wireSchema(OPEN_OUTPUT.get(tool.name)!, 'output'),
+  annotations: ANNOTATIONS,
+}))
+
 export const INTERNAL_TOOL_ERROR = 'the server could not answer this call; the failure is in its log'
 
 /**
@@ -229,13 +254,12 @@ function register(
   server: McpServer, tool: (typeof CATALOGUE)[number], query: PersonQuery,
   observe: McpCallObserver | undefined,
 ): void {
-  const registered = server.registerTool(
+  server.registerTool(
     tool.name,
     {
       title: tool.title, description: tool.description,
       inputSchema: tool.inputSchema, outputSchema: OPEN_OUTPUT.get(tool.name)!,
-      // True of the whole surface: `run` is handed a PersonQuery, which only reads.
-      annotations: { readOnlyHint: true },
+      annotations: ANNOTATIONS,
     },
     async (args) => {
       // performance.now(), and a duration rather than two timestamps: every other clock in this
@@ -286,9 +310,6 @@ function register(
       }
     },
   )
-  // The SDK writes `taskSupport: 'forbidden'` on every tool, which is what leaving it out means too:
-  // some 700 bytes of the list that tell an agent nothing.
-  delete registered.execution
 }
 
 /**
@@ -302,6 +323,7 @@ function register(
 export function buildMcpServer(query: PersonQuery, observe?: McpCallObserver): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
   for (const tool of CATALOGUE) register(server, tool, query, observe)
+  server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: TOOL_LIST }))
   registerPrompts(server)
   return server
 }
