@@ -3,13 +3,15 @@ import { useTranslation } from '../../i18n/index.js'
 import { useSession } from '../../auth/session.js'
 import { CopyField } from '../../setup/CopyField.js'
 import { DEFAULT_LIFE, LifeField } from './TokenFacts.js'
+import { OpenGymSetup } from './OpenGymSetup.js'
 import { TokenPanel } from './TokenPanel.js'
 import type { TokenFormProps } from './TokenPanel.js'
 import { useConnectorTokens, useCreateConnectorToken, useRevokeConnectorToken } from '../../data/useConnectorTokens.js'
 
 /**
  * The tokens that let an app send workouts to this account. The twin of AI access (McpTokens.tsx),
- * which says why there is no way here for an admin to make one for somebody else.
+ * which says why there is no way here for an admin to make one for somebody else. Above them stands the
+ * one app there is an adapter for.
  */
 export function ConnectedApps() {
   const { t } = useTranslation()
@@ -18,18 +20,21 @@ export function ConnectedApps() {
   const baseUrl = session.data?.baseUrl ?? ''
 
   return (
-    <TokenPanel tokens={useConnectorTokens()} create={useCreateConnectorToken()} revoke={useRevokeConnectorToken()}
-      sourceOf={(row) => row.sourceName} Form={AppTokenForm}
-      address={baseUrl === ''
-        ? <p className="field-hint">{t('settings.apps.addressUnset')}</p>
-        : <CopyField label={t('settings.apps.address')} value={`${baseUrl}/api/connect/v1`} />}
-      texts={{
-        intro: t('settings.apps.intro'),
-        empty: t('settings.apps.empty'),
-        noneWorking: t('settings.apps.noneWorking'),
-        revokeConsequence: t('settings.apps.revokeConsequence'),
-        secretHint: t('settings.apps.secretHint'),
-      }} />
+    <>
+      <OpenGymSetup />
+      <TokenPanel tokens={useConnectorTokens()} create={useCreateConnectorToken()} revoke={useRevokeConnectorToken()}
+        sourceOf={(row) => row.sourceName} Form={AppTokenForm}
+        address={baseUrl === ''
+          ? <p className="field-hint">{t('settings.apps.addressUnset')}</p>
+          : <CopyField label={t('settings.apps.address')} value={`${baseUrl}/api/connect/v1`} />}
+        texts={{
+          intro: t('settings.apps.intro'),
+          empty: t('settings.apps.empty'),
+          noneWorking: t('settings.apps.noneWorking'),
+          revokeConsequence: t('settings.apps.revokeConsequence'),
+          secretHint: t('settings.apps.secretHint'),
+        }} />
+    </>
   )
 }
 

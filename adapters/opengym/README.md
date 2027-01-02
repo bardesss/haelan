@@ -17,6 +17,9 @@ corrections and deletions.
 
 ## Setting it up
 
+In Haelan, **Settings, Connected apps, Set up openGym** takes you through these steps and fills in the two
+files for you. By hand it goes like this:
+
 1. In openGym, go to **Settings, Integrations, API tokens** and make a token with **Workouts** set to
    **See** and everything else off. It lasts 90 days unless you choose otherwise.
 2. In Haelan, go to **Settings, Connected apps** and make a token for the app `openGym`.

@@ -2220,6 +2220,28 @@ button.week-bar-slot { cursor: pointer; }
   /* On the phone itself there is nothing to scan. */
   .phone-app-code, .phone-app-scan { display: none; }
 }
+/* OpenGymSetup.tsx: what can be connected, over the tokens of what is. */
+.app-setup { border-bottom: 1px solid var(--border-subtle); padding-bottom: var(--space-4); margin-bottom: var(--space-4); }
+.app-setup a { color: var(--accent-soft); }
+.app-setup-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-2); }
+.app-setup-head .button { flex: none; }
+.app-setup-name { margin: 0; font-size: var(--font-size-sm); font-weight: var(--weight-semibold); color: var(--text-primary); }
+.app-setup-guide { margin-top: var(--space-4); max-width: 44rem; }
+.app-setup p { margin: 0; }
+.app-setup .phone-steps p { margin: var(--space-1) 0 var(--space-2); }
+.app-setup .phone-steps form { margin-top: var(--space-3); }
+/* A step that waits for the one before it. */
+.app-setup-later { color: var(--text-muted); }
+.app-setup-later b { color: inherit; }
+.app-setup .app-setup-warning { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-left: 3px solid var(--accent); background: var(--surface-inset); color: var(--text-primary); font-size: var(--font-size-xs); }
+.app-setup-connected { color: var(--positive); }
+.copy-block { margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; }
+.copy-block-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+.copy-block-head span { color: var(--text-primary); font-family: var(--font-mono); font-size: var(--font-size-xs); }
+.copy-block pre { margin: 0; padding: var(--space-3); overflow-x: auto; background: var(--surface-inset); border-top: 1px solid var(--border-subtle); color: var(--text-primary); font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--leading-normal); }
+@media (max-width: 620px) {
+  .app-setup-head { flex-direction: column; align-items: flex-start; }
+}
 /* TokenPanel.tsx: the same row shape .member-row uses, one row per token
    rather than a table, since a token carries the same kind of mixed name/state/action line a
    member does. min-width: 0 for the secret and its hint, long single lines that would otherwise

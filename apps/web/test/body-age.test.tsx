@@ -255,7 +255,9 @@ describe('the body age page', () => {
 
   it('dates the window in the header when it does not end today', async () => {
     await render(current({ endDate: EARLIER, window: { from: addDays(EARLIER, -29), to: EARLIER } }))
-    const day = new Date(`${EARLIER}T00:00:00Z`).toLocaleString('en', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+    // In the first two weeks of January that day is in another year, which the page then names.
+    const year = EARLIER.slice(0, 4) === TODAY.slice(0, 4) ? undefined : 'numeric'
+    const day = new Date(`${EARLIER}T00:00:00Z`).toLocaleString('en', { day: 'numeric', month: 'short', year, timeZone: 'UTC' })
     expect(container!.querySelector('.dash-date')?.textContent).toBe(`Last 30 days, to ${day}`)
   })
 
