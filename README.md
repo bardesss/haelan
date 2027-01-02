@@ -108,11 +108,13 @@ Open haelan on that machine at `http://localhost:4235`. The setup wizard makes a
 then asks where your data comes from: Google, the Android app or both. Each person in the household
 picks their own.
 
-| | Google Health API | Android app |
+| | Google Health API | Android app (Health Connect) |
 |---|---|---|
 | You need | A Google Cloud project, made once per household | An Android phone per person |
 | History at the start | 1, 2 or 5 years, your choice; the last year of it minute by minute | About 30 days |
-| Not included | Workout routes | ECGs, rhythm alerts and Google's daily summaries |
+| Not included | Workout routes, lean mass, bone mass and body water | ECGs, rhythm alerts, skin temperature, floors and active minutes, among others |
+
+[Google Health and Health Connect compared](docs/sources.md) goes through them one by one.
 
 Other apps can add their workouts later: see [Connect your own app](#connect-your-own-app).
 
@@ -340,6 +342,7 @@ Google Cloud project, or uses the Android app.
 ## More documentation
 
 - [What each page shows](docs/pages.md)
+- [Google Health and Health Connect compared](docs/sources.md)
 - [The Android app](docs/android.md)
 - [Upgrading](docs/upgrading.md), [storage and backups](docs/storage-and-backups.md) and
   [Proxmox](docs/proxmox.md)
