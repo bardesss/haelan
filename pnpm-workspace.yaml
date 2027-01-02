@@ -33,3 +33,8 @@ overrides:
   # scoped to its parent.
   '@fastify/static>glob': ^14.0.9
   'glob>minimatch': ^11.0.25
+
+  # ws 8.23.3 and below carries two high severity denial of service advisories in its frame parser.
+  # It is reachable only through happy-dom, in the tests, whose own range (^8.21.0) already allows
+  # the fix, but Dependabot's security updater failed on it. Scoped to that parent.
+  'happy-dom>ws': ^8.23.4
