@@ -25,7 +25,11 @@ overrides:
   # updater read 7.0.6 as the ceiling. Scoped to that one parent so nothing else is touched.
   '@modelcontextprotocol/sdk>cross-spawn': ^7.1.0
 
-  # minimatch 11.0.6 to 11.0.9 carries a low severity prototype key advisory in its matcher cache.
-  # It is reachable only through glob, under @fastify/static, whose own range (^11.0.5) already
-  # allows the fix, but Dependabot gave up with security_update_not_possible. Scoped to that parent.
-  'glob>minimatch': ^11.0.10
+  # glob 14.0.8 and below drops absolute ignore patterns in some cases, and minimatch 11.0.24 and
+  # below carries a compile time CPU denial of service and a memory retention advisory. Both are
+  # reachable only through @fastify/static, whose ranges (glob ^14.0.0, and from there minimatch
+  # ^11.0.8) already allow the fixes, but Dependabot gave up with security_update_not_possible.
+  # A patched minimatch also brings a patched @isaacs/nonrecursive-glob-match. Each override is
+  # scoped to its parent.
+  '@fastify/static>glob': ^14.0.9
+  'glob>minimatch': ^11.0.25
