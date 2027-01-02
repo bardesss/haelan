@@ -9,7 +9,8 @@ import { copyText } from '../ui/copyText.js'
  */
 export function CopyField({ value, label, wrap = false }: {
   value: string
-  label: string
+  /** Left out where the line above it says what it is. */
+  label?: string
   /** Shows all of it over more lines, for a value that somebody types over by hand. */
   wrap?: boolean
 }) {
@@ -19,7 +20,7 @@ export function CopyField({ value, label, wrap = false }: {
   return (
     <>
       <div className="copy-field" data-wrap={wrap || undefined}>
-        <span className="label">{label}</span>
+        {label !== undefined && <span className="label">{label}</span>}
         <code className="copy-value" ref={shown}>{value}</code>
         <button
           type="button"

@@ -1,5 +1,5 @@
-/** On the phone these mean the phone itself, or nothing (0.0.0.0 and [::], which servers print). */
-function isThisMachine(host: string): boolean {
+/** On a phone or in a container these mean that phone or container itself, or nothing (0.0.0.0 and [::], which servers print). */
+export function isThisMachine(host: string): boolean {
   return host === 'localhost' || host.endsWith('.localhost') || ['[::1]', '[::]', '0.0.0.0'].includes(host) || /^127(\.\d+){3}$/.test(host)
 }
 

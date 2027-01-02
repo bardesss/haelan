@@ -14,12 +14,14 @@ export interface MintedConnectorToken { token: ConnectorTokenRow, secret: string
 /** With the person in it, for the reason mcpTokensKey gives. */
 export function connectorTokensKey(personId: string): readonly unknown[] { return queryKeys.resource(personId, 'connector-tokens') }
 
-export function useConnectorTokens(): UseQueryResult<{ tokens: ConnectorTokenRow[] }> {
+/** `pollMs` reads the list again that often, for a page that waits until a token is used. */
+export function useConnectorTokens({ pollMs }: { pollMs?: number } = {}): UseQueryResult<{ tokens: ConnectorTokenRow[] }> {
   const personId = useSession().data?.personId
   return useQuery({
     queryKey: connectorTokensKey(personId ?? ''),
     queryFn: () => apiGet<{ tokens: ConnectorTokenRow[] }>('/api/profile/connector-tokens'),
     enabled: personId !== undefined,
+    refetchInterval: pollMs ?? false,
   })
 }
 
