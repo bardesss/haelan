@@ -25,13 +25,15 @@ overrides:
   # updater read 7.0.6 as the ceiling. Scoped to that one parent so nothing else is touched.
   '@modelcontextprotocol/sdk>cross-spawn': ^7.1.0
 
-  # glob 14.0.8 and below drops absolute ignore patterns in some cases, and minimatch 11.0.24 and
-  # below carries a compile time CPU denial of service and a memory retention advisory. Both are
-  # reachable only through @fastify/static, whose ranges (glob ^14.0.0, and from there minimatch
-  # ^11.0.8) already allow the fixes, but Dependabot gave up with security_update_not_possible.
-  # A patched minimatch also brings a patched @isaacs/nonrecursive-glob-match. Each override is
-  # scoped to its parent.
-  '@fastify/static>glob': ^14.0.9
+  # glob before 15.0.14 has ignore patterns that can be bypassed. It is reachable only through
+  # @fastify/static, whose latest release (11.0.0) still asks for ^14.0.0, so this goes past its range.
+  # It calls glob only with wildcard: false, which apps/server/src/static.ts does not set;
+  # static-glob.test.ts runs that call, as the one check that the newer glob fits. Drop this once
+  # @fastify/static asks for glob 15 itself.
+  '@fastify/static>glob': ^15.0.14
+
+  # minimatch 11.0.24 and below carries a compile time CPU denial of service and a memory retention
+  # advisory. A patched one also brings a patched @isaacs/nonrecursive-glob-match.
   'glob>minimatch': ^11.0.25
 
   # ws 8.23.3 and below carries two high severity denial of service advisories in its frame parser.
