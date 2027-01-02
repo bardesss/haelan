@@ -18,6 +18,8 @@ A household can use only the app, with no Google Cloud project. In the setup wiz
 - Only what other apps have written to Health Connect.
 - Syncing depends on the phone. Battery saving can cause gaps; **Phone sync** in More says when data was last sent.
 
+[Google Health and Health Connect compared](sources.md) lists every kind of data side by side.
+
 ## Finding your way
 
 The bar at the bottom has the five tabs of the website on a phone: Dashboard, Sleep, Recovery,
